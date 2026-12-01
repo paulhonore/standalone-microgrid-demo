@@ -13,4 +13,13 @@ and displays the optimal decision rule and the value function. The tank size (20
 Paper: P. H. Takam and N. Fruiba, *Stochastic Optimal Control for the Cost-Optimal Management of a
 Standalone Microgrid*. Preprint (earlier title): [arXiv:2511.00167](https://arxiv.org/abs/2511.00167).
 
-Research demo. The source code is not part of this repository. No license is granted for redistribution.
+Authors: Paul Honore Takam ([ORCID 0000-0002-1807-0088](https://orcid.org/0000-0002-1807-0088)) and Nathalie Fruiba.
+
+## Citation
+
+Please cite the demo and the paper; see [`CITATION.cff`](CITATION.cff) (GitHub: "Cite this repository").
+
+## License
+
+[MIT](LICENSE). This repository contains only the demo page and its precomputed data. The source code
+of the numerical solver is not part of it.

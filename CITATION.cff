@@ -1,10 +1,44 @@
 cff-version: 1.2.0
-message: "If you use this software or paper, please cite it as below."
+message: "If you use this demo, please cite it as below, together with the paper listed under references."
+type: software
+title: "Standalone microgrid: one fuel tank, no refilling (live demo)"
+abstract: >-
+  Interactive demo of the cost-optimal management of a standalone (islanded) microgrid with solar
+  panels, a battery and a fuel generator. The fuel tank is filled only once, at the beginning of the
+  period. The demo shows simulated weeks hour by hour, compares the optimal strategy with rule-based
+  strategies, and displays the optimal decision rule and the value function of a discrete-time
+  stochastic optimal control problem. Tank size and the penalty for unserved demand can be changed.
 authors:
-  - family-names: "TAKAM"
-    given-names: "Paul Honoré"
-    orcid: "https://orcid.org"
+  - family-names: "Takam"
+    given-names: "Paul Honore"
+    orcid: "https://orcid.org/0000-0002-1807-0088"
     affiliation: "Independent Researcher"
-title: "Standalone Microgrid Demo"
+  - family-names: "Fruiba"
+    given-names: "Nathalie"
 version: 1.0.0
 date-released: 2026-12-01
+license: MIT
+url: "https://paulhonore.github.io/standalone-microgrid-demo/"
+repository-code: "https://github.com/paulhonore/standalone-microgrid-demo"
+keywords:
+  - microgrid
+  - standalone microgrid
+  - stochastic optimal control
+  - Markov decision process
+  - dynamic programming
+  - energy storage
+references:
+  - type: article
+    title: "Stochastic Optimal Control Problems for the Cost-Optimal Management of a Standalone Microgrid"
+    authors:
+      - family-names: "Takam"
+        given-names: "Paul Honore"
+        orcid: "https://orcid.org/0000-0002-1807-0088"
+      - family-names: "Fruiba"
+        given-names: "Nathalie"
+    journal: "arXiv preprint"
+    year: 2025
+    url: "https://arxiv.org/abs/2511.00167"
+    identifiers:
+      - type: other
+        value: "arXiv:2511.00167"

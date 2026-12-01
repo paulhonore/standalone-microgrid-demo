@@ -1,11 +1,34 @@
 {
-  "title": "Standalone Microgrid Demo",
+  "title": "Standalone microgrid: one fuel tank, no refilling (live demo)",
   "upload_type": "software",
+  "description": "<p>Interactive demo of the cost-optimal management of a standalone (islanded) microgrid with solar panels, a battery and a fuel generator. The fuel tank is filled only once, at the beginning of the period. The demo shows simulated weeks hour by hour, compares the optimal strategy with rule-based strategies, and displays the optimal decision rule and the value function of a discrete-time stochastic optimal control problem. Tank size and the penalty for unserved demand can be changed.</p><p>Live demo: <a href=\"https://paulhonore.github.io/standalone-microgrid-demo/\">https://paulhonore.github.io/standalone-microgrid-demo/</a></p>",
   "creators": [
     {
-      "name": "TAKAM, Paul Honoré",
+      "name": "Takam, Paul Honore",
       "affiliation": "Independent Researcher",
       "orcid": "0000-0002-1807-0088"
+    },
+    {
+      "name": "Fruiba, Nathalie"
+    }
+  ],
+  "keywords": [
+    "microgrid",
+    "standalone microgrid",
+    "stochastic optimal control",
+    "Markov decision process",
+    "dynamic programming",
+    "energy storage"
+  ],
+  "license": "mit",
+  "access_right": "open",
+  "language": "eng",
+  "version": "1.0.0",
+  "related_identifiers": [
+    {
+      "identifier": "arXiv:2511.00167",
+      "relation": "isSupplementTo",
+      "scheme": "arxiv"
     }
   ]
 }
