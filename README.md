@@ -17,6 +17,18 @@ Standalone Microgrid*. Preprint (earlier title): [arXiv:2511.00167](https://arxi
 
 Authors: Paul Honore Takam ([ORCID 0000-0002-1807-0088](https://orcid.org/0000-0002-1807-0088)) and Nathalie Fruiba.
 
+## Solver code
+
+[`solver/microgrid_dp.py`](solver/microgrid_dp.py) is a short dynamic programming solver of the Bellman
+equation for this microgrid (parameters, solver, plots). It is a simplified version: the next battery
+and fuel levels are replaced by their conditional means, so its numbers are close to, but not
+identical with, those of the paper.
+
+```
+pip install -r solver/requirements.txt
+python solver/microgrid_dp.py
+```
+
 ## Citation
 
 Please cite the demo and the paper; see [`CITATION.cff`](CITATION.cff) (GitHub: "Cite this repository").
@@ -25,5 +37,5 @@ Demo DOI (version 1.0.0): [10.5281/zenodo.24732239](https://doi.org/10.5281/zeno
 
 ## License
 
-[MIT](LICENSE). This repository contains only the demo page and its precomputed data. The source code
-of the numerical solver is not part of it.
+[MIT](LICENSE). This repository contains the demo page, its precomputed data and the simplified solver in `solver/`.
+The code that produced the tables of the paper is not part of it.

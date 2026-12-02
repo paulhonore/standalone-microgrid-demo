@@ -15,8 +15,8 @@ authors:
     affiliation: "Independent Researcher"
   - family-names: "Fruiba"
     given-names: "Nathalie"
-version: 1.0.0
-doi: 10.5281/zenodo.24732239
+version: 1.0.1
+doi: 10.5281/zenodo.24732238
 identifiers:
   - type: doi
     value: 10.5281/zenodo.24732239
@@ -24,7 +24,7 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.24732238
     description: "Zenodo concept DOI, all versions"
-date-released: 2026-12-01
+date-released: 2026-12-02
 license: MIT
 url: "https://paulhonore.github.io/standalone-microgrid-demo/"
 repository-code: "https://github.com/paulhonore/standalone-microgrid-demo"
