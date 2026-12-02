@@ -19,6 +19,12 @@ version: 1.0.2
 doi: 10.5281/zenodo.24732238
 identifiers:
   - type: doi
+    value: 10.5281/zenodo.24744552
+    description: "Zenodo record, version 1.0.2"
+  - type: doi
+    value: 10.5281/zenodo.24741969
+    description: "Zenodo record, version 1.0.1"
+  - type: doi
     value: 10.5281/zenodo.24732239
     description: "Zenodo record, version 1.0.0"
   - type: doi

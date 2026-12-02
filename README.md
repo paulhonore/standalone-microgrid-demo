@@ -1,6 +1,6 @@
 # Standalone microgrid: one fuel tank, no refilling
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24732239.svg)](https://doi.org/10.5281/zenodo.24732239)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24744552.svg)](https://doi.org/10.5281/zenodo.24744552)
 
 **Live demo: https://paulhonore.github.io/standalone-microgrid-demo/**
 
@@ -46,7 +46,8 @@ continuous time; the price is a longer computation (the number of steps grows li
 
 Please cite the demo and the paper; see [`CITATION.cff`](CITATION.cff) (GitHub: "Cite this repository").
 
-Demo DOI (version 1.0.0): [10.5281/zenodo.24732239](https://doi.org/10.5281/zenodo.24732239)
+Demo DOI (version 1.0.2): [10.5281/zenodo.24744552](https://doi.org/10.5281/zenodo.24744552).
+All versions: [10.5281/zenodo.24732238](https://doi.org/10.5281/zenodo.24732238) (always the latest version).
 
 ## License
 
