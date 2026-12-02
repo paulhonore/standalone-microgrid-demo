@@ -15,7 +15,7 @@ authors:
     affiliation: "Independent Researcher"
   - family-names: "Fruiba"
     given-names: "Nathalie"
-version: 1.0.1
+version: 1.0.2
 doi: 10.5281/zenodo.24732238
 identifiers:
   - type: doi
