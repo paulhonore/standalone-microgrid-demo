@@ -12,15 +12,19 @@ over one week with the Bellman equation
 where the state x = (r, q, g) is the residual demand, the battery level and the fuel level.
 
 Run:  python microgrid_dp.py
-Parts: 1. parameters   2. solver   3. plot results
+      python microgrid_dp.py --tank 60
+      python microgrid_dp.py --tank 40 --benchmarks battery-first-reserve90 generator-first
+      (python microgrid_dp.py --help lists the options)
+Parts: 1. parameters   2. solver   3. case study: benchmarks and plot results
 Units: hours, kW, kWh, litres, EUR.
 """
+import argparse
 import time
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import ListedColormap
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap
 from scipy.special import ndtr
 
 # ======================================================================================
@@ -29,7 +33,8 @@ from scipy.special import ndtr
 
 # time
 DAYS = 7
-DT = 1.0                      # one decision per hour
+DT = 1.0                      # time step [h]: one decision per step. The decision rule improves as DT -> 0
+                              # (a smaller DT is closer to continuous control, but the solver takes longer).
 
 # residual demand R = mu(t) + Z(t),  dZ = -BETA * Z dt + SIGMA dW
 BETA, SIGMA = 0.2, 0.45
@@ -63,7 +68,8 @@ SPILL, CHARGE, WAIT, BAT_LIMITED, BAT_FULL, FUEL_LIMITED, FUEL_FULL = range(-2, 
 ACTIONS = list(range(-2, 5))
 ACTION_NAMES = ["Spill surplus", "Charge battery", "Wait (accept shortage)", "Battery, limited",
                 "Battery, full", "Generator, limited", "Generator, full"]
-ACTION_COLORS = ["#bbbbbb", "#2a9d8f", "#f4d35e", "#a8c5e6", "#1d6fb8", "#f4a259", "#d1495b"]
+STRATEGY_COLORS = ["#1d6fb8", "#2a9d8f", "#d1495b", "#f4a259", "#8e6bbf", "#6c757d"]
+ACTION_COLORS = ["#0000ff", "#80cce6", "#00ff00", "#ffff00", "#ff8000", "#ff001a", "#800000"]
 
 # simulation
 N_PATHS = 2000
@@ -240,13 +246,57 @@ def solve():
 
 
 # ======================================================================================
-# 3. PLOT RESULTS
+# 3. CASE STUDY: OPTIMAL RULE AGAINST BENCHMARKS, PLOT RESULTS
 # ======================================================================================
+# Case: tank of GC = 20 l filled once, no refuelling. The optimal rule is compared with two
+# rule-based strategies on the same simulated weather (same random numbers).
 
-def simulate(t, mu, r, q, g, U, n_paths=N_PATHS, substeps=10, seed=SEED):
-    """Simulate weeks under the optimal rule. The action is read from the grid once per hour."""
+VALUE_MAP = LinearSegmentedColormap.from_list("value", ACTION_COLORS)   # colors of the value function
+
+
+def optimal_strategy(r, q, g, U):
+    """Action read from the optimal decision rule (nearest grid cell)."""
+    def choose(n, R, qs, gs):
+        ir = np.abs(R[:, None] - r[None, :]).argmin(1)
+        iq = np.rint(qs * (q.size - 1)).astype(int)
+        ig = np.rint(gs * (g.size - 1)).astype(int)
+        return U[n][ir, iq, ig]
+    return choose
+
+
+# Benchmarks (rule-based strategies). Add your own line here.
+#   first:    "battery" or "generator", the source used first
+#   limited:  True = use the limited modes (constant power LIMIT) when the demand is above LIMIT
+#   reserve:  share of the tank that the generator must leave unused
+BENCHMARKS = {
+    "battery-first":           dict(first="battery"),
+    "generator-first":         dict(first="generator"),
+    "battery-first-economical": dict(first="battery", limited=True),
+    "battery-first-reserve90": dict(first="battery", reserve=0.9),
+    "battery-first-reserve50": dict(first="battery", reserve=0.5),
+}
+
+
+def rule_based_strategy(first, limited=False, reserve=0.0):
+    """Use one source first and the other when the first is empty. Surplus charges the battery,
+    and is spilled when the battery is full."""
+    def choose(n, R, qs, gs):
+        battery_ok, tank_ok = qs > 0.5 / NQ, gs > 0.5 / NG + reserve
+        battery = np.where(limited & (R >= LIMIT), BAT_LIMITED, BAT_FULL)
+        generator = np.where(limited & (R >= LIMIT), FUEL_LIMITED, FUEL_FULL)
+        if first == "battery":
+            source = np.where(battery_ok, battery, np.where(tank_ok, generator, WAIT))
+        else:
+            source = np.where(tank_ok, generator, np.where(battery_ok, battery, WAIT))
+        surplus = np.where(qs < 1 - 0.5 / NQ, CHARGE, SPILL)
+        return np.where(R < 0, surplus, source)
+    return choose
+
+
+def simulate(mu, strategy, n_paths=N_PATHS, substeps=10, seed=SEED):
+    """Simulate weeks. The action is chosen every hour; the demand moves in small sub-steps."""
     rng = np.random.default_rng(seed)
-    N = t.size
+    N = mu.size
     h = DT / substeps
     keep = np.exp(-BETA * h)
     noise = SIGMA * np.sqrt((1 - np.exp(-2 * BETA * h)) / (2 * BETA))
@@ -257,10 +307,7 @@ def simulate(t, mu, r, q, g, U, n_paths=N_PATHS, substeps=10, seed=SEED):
     path = {k: np.zeros((N, n_paths)) for k in ("r", "q", "g", "a")}
 
     for n in range(N - 1):
-        ir = np.abs((mu[n] + z)[:, None] - r[None, :]).argmin(1)
-        iq = np.rint(qs * (q.size - 1)).astype(int)
-        ig = np.rint(gs * (g.size - 1)).astype(int)
-        a = U[n][ir, iq, ig]
+        a = strategy(n, mu[n] + z, qs, gs)
         for key, value in zip(("r", "q", "g", "a"), (mu[n] + z, qs, gs, a)):
             path[key][n] = value
 
@@ -303,7 +350,33 @@ def simulate(t, mu, r, q, g, U, n_paths=N_PATHS, substeps=10, seed=SEED):
 
     path["r"][-1], path["q"][-1], path["g"][-1] = mu[-1] + z, qs, gs
     cost += np.exp(-RHO * (N - 1) * DT) * terminal_cost(qs, gs)
-    return cost, 100 * unserved / demand, gs, path
+    return dict(cost=cost.mean(), se=cost.std(ddof=1) / np.sqrt(n_paths),
+                unserved=100 * unserved / demand, fuel_left=100 * gs.mean(), path=path)
+
+
+def print_parameters():
+    rows = [("horizon", f"{DAYS:g} days, one decision per {DT:g} h"),
+            ("residual demand", f"OU, beta = {BETA}, sigma = {SIGMA}, mu(t) = {L0} + {L1} cos(year) + {L2} cos(day)"),
+            ("battery", f"capacity {QC} kWh, self-discharge 2 % in 4 days"),
+            ("fuel tank", f"capacity {GC} l, filled once; use {C0} + {C1} * power [l/h]"),
+            ("costs", f"fuel {FUEL_PRICE} EUR/l, wear {DEGRADATION} EUR/kWh, discomfort {DISCOMFORT} EUR/kWh^2"),
+            ("terminal", f"battery below {Q_TARGET}: {TERMINAL_BATTERY} EUR/kWh; fuel resale {FUEL_RESALE} EUR/l"),
+            ("discount rate", f"{RHO} per hour"),
+            ("grid", f"{NZ} demand cells, {NQ} battery cells, {NG} fuel cells"),
+            ("start", f"battery {100 * START_Q:.0f} %, tank {100 * START_G:.0f} %")]
+    print("Case study: standalone microgrid, one tank filled once")
+    for name, text in rows:
+        print(f"  {name:16s}{text}")
+
+
+def plot_moments(t):
+    """Three moments for the figures, taken from the horizon: start, middle, and shortly before the end.
+
+    Returns (time index, tank level) pairs. For a week (169 time points) this gives hours 0, 84, 156.
+    """
+    last = t.size - 1
+    end = last - max(1, int(round(0.07 * last)))
+    return [(0, 1.0), (last // 2, 0.5), (end, 0.2)]
 
 
 def plot_rule(t, r, q, g, U, n, tank, ax):
@@ -315,58 +388,194 @@ def plot_rule(t, r, q, g, U, n, tank, ax):
     ax.set_title(f"hour {int(t[n])}, tank {int(100 * tank)} % full")
 
 
-def make_figures(t, mu, r, q, g, U, out_dir):
-    out_dir.mkdir(exist_ok=True)
-
-    # optimal decision rule at three moments of the week
+def figure_decision_rule(t, r, q, g, U, out_dir):
     fig, axes = plt.subplots(1, 3, figsize=(13, 4.4), sharey=True)
-    for ax, (n, tank) in zip(axes, ((0, 1.0), (84, 0.5), (156, 0.2))):
+    for ax, (n, tank) in zip(axes, plot_moments(t)):
         plot_rule(t, r, q, g, U, n, tank, ax)
     axes[0].set_ylabel("battery level q")
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in ACTION_COLORS]
     fig.legend(handles, ACTION_NAMES, loc="lower center", ncol=7, fontsize=8, frameon=False)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.savefig(out_dir / "decision_rule.png", dpi=150)
-    plt.close(fig)
 
-    # simulated weeks: cost statistics and one example path
-    cost, unserved, gs, path = simulate(t, mu, r, q, g, U)
-    k = 0
-    fig, axes = plt.subplots(3, 1, figsize=(11, 7), sharex=True)
-    axes[0].plot(t, path["r"][:, k], color="#444", lw=1, label="residual demand R(t)")
+
+def figure_value_times(t, r, q, g, V, out_dir):
+    """Value function at the same moments and fuel levels as the decision rule figure."""
+    moments = plot_moments(t)
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.4), sharey=True)
+    top = max(V[n][:, :, int(round(tank * (g.size - 1)))].max() for n, tank in moments)
+    for ax, (n, tank) in zip(axes, moments):
+        ig = int(round(tank * (g.size - 1)))
+        image = ax.pcolormesh(r, q, V[n][:, :, ig].T, cmap=VALUE_MAP, vmin=0, vmax=top, shading="nearest")
+        ax.contour(r, q, V[n][:, :, ig].T, colors="white", linewidths=0.6, alpha=0.7)
+        ax.set_xlabel("residual demand r [kW]")
+        ax.set_title(f"hour {int(t[n])}, tank {int(100 * tank)} % full")
+    axes[0].set_ylabel("battery level q")
+    fig.colorbar(image, ax=axes, label="value function V [EUR]", pad=0.02)
+    fig.savefig(out_dir / "value_function_times.png", dpi=150, bbox_inches="tight")
+
+
+def figure_value_surfaces(t, r, q, g, V, out_dir):
+    """Value function surfaces over (r, q) at three moments: three panels, and all in one graph."""
+    moments = plot_moments(t)
+    rr, qq = np.meshgrid(r, q)
+    level = lambda tank: int(round(tank * (g.size - 1)))
+    top = max(V[n][:, :, level(tank)].max() for n, tank in moments)
+    view = dict(elev=26, azim=-125)
+
+    # three panels, same color scale and same height scale
+    fig = plt.figure(figsize=(15, 5.6))
+    for k, (n, tank) in enumerate(moments):
+        ax = fig.add_subplot(1, 3, k + 1, projection="3d")
+        surface = ax.plot_surface(rr, qq, V[n][:, :, level(tank)].T, cmap=VALUE_MAP,
+                                  vmin=0, vmax=top, linewidth=0)
+        ax.set_zlim(0, top)
+        ax.set_xlabel("residual demand r [kW]")
+        ax.set_ylabel("battery level q")
+        ax.set_zlabel("V [EUR]")
+        ax.set_title(f"hour {int(t[n])}, tank {int(100 * tank)} % full")
+        ax.view_init(**view)
+        ax.set_box_aspect(None, zoom=0.9)
+    fig.subplots_adjust(left=0.01, right=0.9, bottom=0.04, top=0.9, wspace=0.08)
+    fig.colorbar(surface, cax=fig.add_axes([0.93, 0.2, 0.012, 0.55]), label="value function V [EUR]")
+    fig.savefig(out_dir / "value_surfaces_3panels.png", dpi=150)
+
+    # all three in one graph: the legend lists the surfaces from top to bottom
+    order = sorted(moments, key=lambda m: -V[m[0]][:, :, level(m[1])].mean())   # highest on average first
+    names = ("top", "middle", "bottom")
+    fig = plt.figure(figsize=(9, 6.8))
+    ax = fig.add_subplot(projection="3d")
+    for (n, tank), style, name in zip(order, ("-", "--", ":"), names):
+        surface = ax.plot_surface(rr, qq, V[n][:, :, level(tank)].T, cmap=VALUE_MAP,
+                                  vmin=0, vmax=top, linewidth=0)
+        ax.plot(r, np.zeros_like(r), V[n][:, 0, level(tank)], color="k", ls=style, lw=2.5,
+                label=f"{name} surface: hour {int(t[n])}, tank {int(100 * tank)} %")
+    ax.set_zlim(0, top)
+    ax.set_xlabel("residual demand r [kW]")
+    ax.set_ylabel("battery level q")
+    ax.set_zlabel("value function V [EUR]")
+    ax.view_init(elev=26, azim=-125)
+    ax.set_box_aspect(None, zoom=0.95)
+    fig.colorbar(surface, ax=ax, shrink=0.55, pad=0.08)
+    fig.suptitle("Value function at three moments of the horizon", y=0.97)
+    fig.legend(*ax.get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(0.02, 0.93),
+               frameon=False, title="surfaces ordered by their average height (black edge line at q = 0)", title_fontsize=9)
+    fig.subplots_adjust(top=0.88)
+    fig.savefig(out_dir / "value_surfaces_one_graph.png", dpi=150)
+
+
+def figure_value_function(mu, r, q, g, V, out_dir):
+    ir = np.abs(r - mu[0]).argmin()
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11, 4))
+    image = left.pcolormesh(100 * g, 100 * q, V[0, ir], shading="nearest", cmap=VALUE_MAP)
+    fig.colorbar(image, ax=left, label="optimal expected cost [EUR]")
+    left.set_xlabel("fuel in the tank [%]")
+    left.set_ylabel("battery level [%]")
+    left.set_title("Value function at the start of the week")
+    for level, color in zip((1.0, 0.8, 0.5, 0.2), ("#1d6fb8", "#2a9d8f", "#f4a259", "#d1495b")):
+        right.plot(100 * g, V[0, ir, int(round(level * NQ)), :], color=color,
+                   label=f"battery {int(100 * level)} %")
+    right.set_xlabel("fuel in the tank [%]")
+    right.set_ylabel("optimal expected cost [EUR]")
+    right.set_title("Cost against the fuel in the tank")
+    right.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(out_dir / "value_function.png", dpi=150)
+
+
+def figure_value_surface(mu, r, q, g, V, out_dir):
+    """Surface of the value function at the start of the week (demand at its expected value)."""
+    ir = np.abs(r - mu[0]).argmin()
+    battery, fuel = np.meshgrid(100 * q, 100 * g)
+    fig = plt.figure(figsize=(8, 6))
+    ax = fig.add_subplot(projection="3d")
+    surface = ax.plot_surface(battery, fuel, V[0, ir].T, cmap=VALUE_MAP, edgecolor="none")
+    ax.set_xlabel("battery level [%]")
+    ax.set_ylabel("fuel in the tank [%]")
+    ax.set_zlabel("optimal expected cost [EUR]", labelpad=8)
+    fig.suptitle("Value function V(0, r, q, g) at r = mu(0)", y=0.96)
+    ax.view_init(elev=30, azim=-60)
+    fig.colorbar(surface, ax=ax, shrink=0.6, pad=0.16)
+    fig.subplots_adjust(top=0.9)
+    fig.savefig(out_dir / "value_surface.png", dpi=150)
+
+
+def figure_week(t, mu, results, out_dir, k=0):
+    """One simulated week: the demand and the storage levels under each strategy."""
+    fig, axes = plt.subplots(3, 1, figsize=(11, 7.5), sharex=True)
+    opt = results["Optimal"]["path"]
+    axes[0].plot(t, opt["r"][:, k], color="#444", lw=1, label="residual demand R(t)")
     axes[0].plot(t, mu, color="#999", lw=1, ls="--", label="expected demand mu(t)")
+    axes[0].axhline(0, color="k", ls=":", lw=1)
     axes[0].set_ylabel("power [kW]")
     axes[0].legend(frameon=False, ncol=2)
-    axes[1].plot(t, path["q"][:, k], color="#1d6fb8", label="battery level")
-    axes[1].plot(t, path["g"][:, k], color="#d1495b", label="fuel level")
-    axes[1].set_ylim(-0.02, 1.02)
-    axes[1].legend(frameon=False, ncol=2)
-    colors = [ACTION_COLORS[int(a) + 2] for a in path["a"][:-1, k]]
-    axes[2].bar(t[:-1], np.ones(t.size - 1), width=1.0, color=colors, align="edge")
-    axes[2].set_yticks([])
+    for name, color in zip(results, STRATEGY_COLORS):
+        axes[1].plot(t, results[name]["path"]["q"][:, k], color=color, label=name)
+        axes[2].plot(t, results[name]["path"]["g"][:, k], color=color, label=name)
+    axes[1].set_ylabel("battery level")
+    axes[2].set_ylabel("fuel level")
     axes[2].set_xlabel("time [h]")
-    axes[2].set_title("action chosen each hour (colors as in the decision rule figure)", fontsize=9)
+    axes[1].legend(frameon=False, ncol=3, fontsize=8)
+    for ax in axes[1:]:
+        ax.set_ylim(-0.02, 1.02)
     fig.tight_layout()
     fig.savefig(out_dir / "simulated_week.png", dpi=150)
-    plt.close(fig)
-    return cost, unserved, gs
+
+
+def figure_benchmarks(results, out_dir):
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4.2))
+    names, colors = list(results), STRATEGY_COLORS
+    for ax, key, title in zip(axes, ("cost", "unserved", "fuel_left"),
+                              ("expected cost [EUR]", "unserved demand [%]", "fuel left at the end [%]")):
+        ax.bar(names, [results[n][key] for n in names], color=colors)
+        ax.set_title(title, fontsize=10)
+        ax.tick_params(axis="x", labelrotation=20)
+    fig.tight_layout()
+    fig.savefig(out_dir / "benchmarks.png", dpi=150)
 
 
 def main():
+    global GC, DAYS, DT
+    parser = argparse.ArgumentParser(description="Standalone microgrid: optimal rule against benchmarks.")
+    parser.add_argument("--tank", type=float, default=GC, help="tank size in litres (default %(default)g)")
+    parser.add_argument("--benchmarks", nargs="+", default=["battery-first", "generator-first"],
+                        choices=list(BENCHMARKS), metavar="NAME",
+                        help="benchmarks to run: " + ", ".join(BENCHMARKS))
+    parser.add_argument("--days", type=float, default=DAYS, help="horizon in days (default %(default)g)")
+    parser.add_argument("--dt", type=float, default=DT, help="time step in hours (default %(default)g)")
+    parser.add_argument("--paths", type=int, default=N_PATHS, help="simulated weeks (default %(default)d)")
+    parser.add_argument("--no-show", action="store_true", help="save the figures but do not open them")
+    args = parser.parse_args()
+    GC, DAYS, DT = args.tank, args.days, args.dt
+
+    print_parameters()
     start = time.time()
     t, mu, r, q, g, V, U = solve()
-    print(f"Bellman equation solved in {time.time() - start:.1f} s "
-          f"({t.size - 1} hourly steps, {r.size} x {q.size} x {g.size} states)")
-
+    print(f"\nBellman equation solved in {time.time() - start:.1f} s "
+          f"({t.size - 1} time steps, {r.size} x {q.size} x {g.size} states)")
     ir = np.abs(r - mu[0]).argmin()
-    print(f"Optimal expected cost from the start state: "
-          f"{V[0, ir, int(round(START_Q * NQ)), NG]:.2f} EUR")
+    print(f"Optimal expected cost from the start state: {V[0, ir, int(round(START_Q * NQ)), NG]:.2f} EUR\n")
 
-    cost, unserved, gs = make_figures(t, mu, r, q, g, U, HERE / "figures")
-    se = cost.std(ddof=1) / np.sqrt(cost.size)
-    print(f"Simulation of {cost.size} weeks: cost {cost.mean():.2f} EUR (s.e. {se:.2f}), "
-          f"unserved demand {unserved:.1f} %, fuel left {100 * gs.mean():.0f} %")
-    print(f"Figures saved in {HERE / 'figures'}")
+    strategies = {"Optimal": optimal_strategy(r, q, g, U)}
+    strategies.update({name: rule_based_strategy(**BENCHMARKS[name]) for name in args.benchmarks})
+    results = {name: simulate(mu, s, n_paths=args.paths) for name, s in strategies.items()}
+    print(f"Simulation of {args.paths} weeks, same weather for all strategies")
+    print(f"  {'strategy':26s}{'cost [EUR]':>12s}{'s.e.':>7s}{'unserved %':>12s}{'fuel left %':>13s}")
+    for name, x in results.items():
+        print(f"  {name:26s}{x['cost']:12.2f}{x['se']:7.2f}{x['unserved']:12.1f}{x['fuel_left']:13.0f}")
+
+    out_dir = HERE / "figures" / f"tank_{GC:g}l_{DAYS:g}d_dt{DT:g}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    figure_decision_rule(t, r, q, g, U, out_dir)
+    figure_value_times(t, r, q, g, V, out_dir)
+    figure_value_surfaces(t, r, q, g, V, out_dir)
+    figure_value_function(mu, r, q, g, V, out_dir)
+    figure_value_surface(mu, r, q, g, V, out_dir)
+    figure_week(t, mu, results, out_dir)
+    figure_benchmarks(results, out_dir)
+    print(f"Figures saved in {out_dir}")
+    if not args.no_show:
+        plt.show()
 
 
 if __name__ == "__main__":
