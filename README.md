@@ -1,5 +1,7 @@
 # Standalone microgrid: one fuel tank, no refilling
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24732239.svg)](https://doi.org/10.5281/zenodo.24732239)
+
 **Live demo: https://paulhonore.github.io/standalone-microgrid-demo/**
 
 **The microgrid is standalone (islanded): there is no connection to the power grid.**
@@ -18,6 +20,8 @@ Authors: Paul Honore Takam ([ORCID 0000-0002-1807-0088](https://orcid.org/0000-0
 ## Citation
 
 Please cite the demo and the paper; see [`CITATION.cff`](CITATION.cff) (GitHub: "Cite this repository").
+
+Demo DOI (version 1.0.0): [10.5281/zenodo.24732239](https://doi.org/10.5281/zenodo.24732239)
 
 ## License
 
